@@ -1,0 +1,26 @@
+const shapes = {
+  brand:'<path d="M12 23V8m0 11c-5 0-8-4-8-8 5 0 8 4 8 8Zm0-5c5 0 8-4 8-8-5 0-8 4-8 8Zm0-5c-3-3-3-6 0-9 3 3 3 6 0 9Z"/>',
+  sprout:'<path d="M12 21v-6M12 16C4 17 3 11 3 8c6 0 9 3 9 8Zm0-2c0-6 3-10 10-10 0 7-4 10-10 10Z"/>',
+  overview:'<rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/>',
+  book:'<path d="M5 4h13a1 1 0 0 1 1 1v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-1 15a2 2 0 0 1 2-2h13M8 8h7m-7 4h5"/>',
+  work:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M4 9h16m-11 6 2 2 4-5"/>',
+  payments:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20m-5 5h2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',chevron:'<path d="m7 10 5 5 5-5"/>',next:'<path d="m9 6 6 6-6 6"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+  in:'<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-8-6v12m-4-4 4 4 4-4"/>',
+  out:'<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-8 6V2M8 6l4-4 4 4"/>',
+  wallet:'<path d="M3 7a2 2 0 0 1 2-2l11-2 1 4M3 7h16a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2Zm18 4h-5a2 2 0 0 0 0 5h5"/><circle cx="16.7" cy="13.5" r=".5"/>',
+  wheat:'<path d="m4 21 15-15M8 17c-4-1-4-5-3-7 3 1 5 4 3 7Zm4-4c-4-1-4-5-3-7 3 1 5 4 3 7Zm5-5c-2-3 0-6 3-7 1 3 1 5-3 7ZM8 17c3 2 6 1 8-2-3-2-6-1-8 2Zm4-4c3 2 6 1 8-2-3-2-6-1-8 2Z"/>',
+  bag:'<path d="m8 3 1.5 4h5L16 3zM8 8h8m-7 1c-2 3-5 6-5 9 0 4 16 4 16 0 0-3-3-6-5-9"/><path d="M12 18v-5m0 3c-2 0-3-1-3-2 2 0 3 1 3 2Zm0-1c0-2 1-3 3-3 0 2-1 3-3 3Z"/>',
+  water:'<path d="M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13Z"/><path d="M8 15a4 4 0 0 0 4 4"/>',
+  tractor:'<circle cx="6" cy="16" r="4"/><circle cx="18" cy="17" r="3"/><path d="M6 12V5h6l2 6h5v3m-9 3h5M4 5h9M17 10V6"/>',
+  users:'<circle cx="9" cy="8" r="3"/><path d="M2 20c0-5 2-7 7-7s7 2 7 7m0-15c3 0 4 5 1 6m1 3c3 0 4 3 4 6"/>',
+  check:'<path d="m5 12 4 4L19 6"/>', field:'<path d="m3 15 9-5 9 5-9 6-9-6Zm4-2 9 5m-4-7 6 4m-6-6V4m0 3c-3 0-4-1-4-3 3 0 4 1 4 3Zm0-1c0-2 1-4 4-4 0 2-1 4-4 4Z"/>',
+  time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>', search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/>',
+  home:'<path d="m2 11 10-8 10 8m-17-2v12h14V9m-9 12v-7h4v7"/>',milk:'<path d="M9 2h6v4l3 5v9a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-9l3-5Zm0 4h6M6 12h12"/>',
+  note:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+};
+export function icon(name, size=20){return '<svg aria-hidden="true" height="'+size+'" width="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(shapes[name]||shapes.note)+'</svg>'}

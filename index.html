@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-IN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#193e2f">
+<meta name="application-name" content="Fieldbook">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fieldbook">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./app.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+<meta name="description" content="Record crops, loans, purchases, sales, wages and village spending in your daily diary.">
+<title>Fieldbook · My village diary</title><link rel="icon" href="./assets/leaf.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css"><script src="./app.js" type="module"></script>
+</head><body>
+<header class="topbar"><div class="top-inner">
+<a class="brand" href="#overview" aria-label="Fieldbook overview"><span data-icon="brand"></span>Fieldbook</a>
+<nav aria-label="Main navigation" id="nav"></nav>
+<div class="language-switch" id="language-switch" role="group" aria-label="Language">
+<button type="button" id="language-en" data-action="language" data-value="en" lang="en" aria-pressed="true">English</button>
+<button type="button" id="language-ta" data-action="language" data-value="ta" lang="ta" aria-pressed="false">தமிழ்</button>
+</div>
+<button class="farm-menu" id="farm-menu" aria-label="Choose farm or manage records"><span class="avatar" data-icon="sprout"></span><span id="farm-name"></span><span data-icon="chevron"></span></button>
+</div></header>
+<main id="main"></main>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+</body></html>
