@@ -1,5 +1,6 @@
 import {locale, t} from './i18n.js';
 import {account, activity, householdCategories, validateDiary} from './accounts.js';
+import {cloudRecord, cloudRecords, writeCloudRecord} from './cloud.js';
 export const groups = {
   income:['Crop sale','Dairy sale','Livestock','Equipment hire','Other income'],
   expense:['Farm supplies','Seeds','Fertiliser','Labour','Fuel','Equipment','Transport',...householdCategories,'Other expense'],
@@ -21,16 +22,33 @@ export function money(paise){return new Intl.NumberFormat(locale(),{style:'curre
 export function validDay(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T12:00:00');return !Number.isNaN(+d)&&isoDate(d)===s}
 export const uid=()=>crypto.randomUUID();
 const prefix='fieldbook.v1.';
-export function readRecords(farm){const ns=prefix+farm+'.';return Object.keys(localStorage).filter(k=>k.startsWith(ns)).map(k=>JSON.parse(localStorage.getItem(k))).sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created)}
-export function put(farm,rec){localStorage.setItem(prefix+farm+'.'+rec.id,JSON.stringify(rec))}
-export function getRecord(farm,id){return JSON.parse(localStorage.getItem(prefix+farm+'.'+id)||'null')}
-export function remove(farm,id){localStorage.removeItem(prefix+farm+'.'+id)}
-export function activeFarm(){return globalThis.localStorage?.getItem('fieldbook.active')||'mine'}
+let usingCloud = false;
+export function readRecords(farm) {
+  const ns = prefix+farm+'.';
+  const records = farm==='cloud' ? cloudRecords() : Object.keys(localStorage)
+    .filter(key=>key.startsWith(ns)).map(key=>JSON.parse(localStorage.getItem(key)));
+  return records.sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
+}
+export function put(farm,rec){
+  if(farm==='cloud')return writeCloudRecord(rec.id,rec,validateImport);
+  localStorage.setItem(prefix+farm+'.'+rec.id,JSON.stringify(rec));
+}
+export function getRecord(farm,id){
+  return farm==='cloud' ? cloudRecord(id) : JSON.parse(localStorage.getItem(prefix+farm+'.'+id)||'null');
+}
+export function remove(farm,id){
+  if(farm==='cloud')return writeCloudRecord(id,null,validateImport);
+  localStorage.removeItem(prefix+farm+'.'+id);
+}
+export function activeFarm(){return usingCloud?'cloud':globalThis.localStorage?.getItem('fieldbook.active')==='sample'?'sample':'mine'}
 // Sample names are translated only when shown. Group links and editable values use the saved text.
 export function sampleText(value, book=activeFarm()) {
   return book==='sample' ? t(value) : value;
 }
-export function setFarm(farm){localStorage.setItem('fieldbook.active',farm)}
+export function setFarm(farm){
+  if(farm!=='cloud')localStorage.setItem('fieldbook.active',farm);
+  usingCloud=farm==='cloud';
+}
 export const remaining = r => account(r).left;
 export function ledger(records) {
   return records.flatMap(r => activity(r).filter(entry => entry.flow).map(entry => ({

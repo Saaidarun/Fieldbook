@@ -3,9 +3,10 @@ import {btn, empty, esc, field, label} from './ui.js';
 import {account, dueSide, isHome, normalized, specialTypes} from './accounts.js';
 import {farmPage, householdPage, loansPage, peoplePage, personRows, sections, shortcuts, tradePage, uniqueLabels} from './diary-pages.js';
 import {detailBody, movementForm, readEntry, readMovement, recordForm} from './diary-forms.js';
-import {startMobile, showInstall, offlineStatus} from './mobile.js';
+import {startMobile, showInstall} from './mobile.js';
+import {CloudError, cloudConfigured, cloudUser, connectCloud, loadCloudFarm, signInCloud, signOutCloud, signUpCloud, watchCloudAccount} from './cloud.js';
 import {icon} from './icons.js';
-import {groups,labels,today,offsetDay,dateText,shortDay,money,uid,readRecords,sampleText,put,getRecord,remove,activeFarm,setFarm,remaining,ledger,inPeriod,seed,seedDiary,validateImport} from './data.js';
+import {groups,labels,today,offsetDay,dateText,shortDay,money,uid,readRecords,sampleText,put,getRecord,remove,activeFarm,setFarm,remaining,ledger,inPeriod,validateImport} from './data.js';
 const $=s=>document.querySelector(s);
 const navItems={overview:['Home','overview'],cashbook:['Cashbook','book'],work:['Daily work','work'],people:['People & dues','users']};
 const pageNames={overview:'My village diary',cashbook:'Cashbook',payments:'All dues',...Object.fromEntries(Object.entries(sections).map(([k,v])=>[k,v[0]]))};
@@ -13,9 +14,16 @@ let selectedGroup='', personSearch='';
 const periods={month:'This month',today:'Today',week:'Last 7 days',last:'Last month',all:'All time'};
 let period='month', moneyFilter='all', activityFilter='all', workFilter='today', dueFilter='open', search='';
 let farm, records=[],view='overview',modalState=null,toastTimer;
+let restoreTarget;
+let authNotice='';
+let confirmingEmail=new URLSearchParams(location.search).get('auth')==='confirm';
+let restoringAccount=cloudConfigured&&!confirmingEmail;
 const dialog=$('#dialog');
 const iconBtn=(a,title,n)=>btn(a,icon(n),'icon-btn','aria-label="'+esc(t(title))+'"');
-const targetFarm=()=>t(farm==='sample'?'Sample farm':'My farm');
+const bookName=book=>t({mine:'My farm',sample:'Sample farm',cloud:'Cloud farm'}[book]);
+const targetFarm=()=>bookName(farm);
+const ownBook=()=>farm==='cloud'?'cloud':'mine';
+const saveError=(error,fallback)=>error instanceof CloudError?t(error.message):t(fallback);
 function toast(msg){$('#toast').textContent=t(msg);$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3400)}
 function periodMenu(){return '<label class="period">'+icon('calendar',16)+'<select aria-label="'+t('Money reporting period')+'" id="period">'+Object.entries(periods).map(([k,v])=>'<option value="'+k+'" '+(period===k?'selected':'')+'>'+t(v)+'</option>').join('')+'</select>'+icon('chevron',14)+'</label>'}
 function tabs(items,selected,attr,label){return '<div class="tabs" aria-label="'+t(label)+'">'+Object.entries(items).map(([k,v])=>btn(attr,v,k===selected?'selected':'','data-value="'+k+'" aria-pressed="'+(k===selected)+'"')).join('')+'</div>'}
@@ -29,13 +37,26 @@ function updateLanguageBar(){
   $('.brand').setAttribute('aria-label',t('Fieldbook overview'));
 }
 function render(){
-  farm=activeFarm()==='mine'?'mine':'sample';records=readRecords(farm);
+  farm=activeFarm();
   const [route, group] = location.hash.substring(1).split('/');
   view=Object.hasOwn(pageNames,route)?route:'overview';
   try { selectedGroup=decodeURIComponent(group||''); } catch { selectedGroup=''; }
   updateLanguageBar();
+  const accountPage=confirmingEmail||restoringAccount||route==='login'||route==='signup'||!cloudUser()||farm!=='cloud';
+  $('#nav').hidden=accountPage;
+  $('#farm-menu').hidden=accountPage;
   $('#nav').innerHTML=Object.entries(navItems).map(([key,[name,ic]])=>'<a href="#'+key+'" '+(view===key?'aria-current="page"':'')+'>'+icon(ic,17)+'<span>'+t(name)+'</span></a>').join('');
   $('#farm-name').textContent=targetFarm();
+  const email=cloudUser()?.email||'';
+  $('#account-email').textContent=email;
+  $('#account-email').hidden=!email;
+  if(accountPage){
+    records=[];
+    document.title='Fieldbook · '+t(route==='signup'?'Create account':'Sign in');
+    $('#main').innerHTML=authPage(route==='signup');
+    return;
+  }
+  records=readRecords(farm);
   document.title='Fieldbook · '+t(pageNames[view]);
   const pages={
     overview, cashbook, work:workPage, payments:paymentPage,
@@ -44,6 +65,26 @@ function render(){
     household:()=>householdPage(records)
   };
   $('#main').innerHTML=pages[view]();
+}
+function authPage(signingUp){
+  const title=signingUp?'Create account':'Sign in';
+  const link=(href,text,style='text-link')=>'<a class="'+style+'" href="#'+href+'">'+t(text)+'</a>';
+  let body;
+  if(confirmingEmail)body='<p role="status">'+t('Confirming your email…')+'</p>';
+  else if(restoringAccount)body='<p role="status">'+t('Checking for a signed-in account…')+'</p>';
+  else if(!cloudConfigured)body='<p>'+t('Set the Supabase project URL and publishable key first.')+'</p>';
+  else if(cloudUser()){
+    body='<p>'+esc(cloudUser().email||'')+'</p><div class="auth-actions">'+btn('continue-cloud','Open Cloud farm','primary')+
+      btn('cloud-sign-out','Sign out of Cloud farm','secondary')+'</div><p class="error" id="auth-error" role="alert"></p>';
+  }else{
+    body='<form id="cloud-auth" data-mode="'+(signingUp?'signup':'login')+'"><div class="auth-fields">'+
+      field('email','Email','email','','required autocomplete="username"')+
+      field('password','Password','password','','required '+(signingUp?'minlength="6" autocomplete="new-password"':'autocomplete="current-password"'))+
+      '</div><p class="error" id="auth-error" role="alert"></p><button class="primary" type="submit">'+t(title)+'</button></form>'+
+      '<div class="auth-actions">'+(signingUp?link('login','Sign in'):link('signup','Create account'))+'</div>';
+  }
+  return '<section class="auth-card" aria-labelledby="auth-title"><h1 id="auth-title">'+t(title)+'</h1>'+
+    (authNotice?'<p role="status">'+t(authNotice)+'</p>':'')+body+'</section>';
 }
 function txIcon(r){return r.category==='Dairy sale'?'milk':r.category==='Crop sale'?'wheat':r.category==='Labour'?'users':r.category==='Fuel'||r.category==='Equipment'?'tractor':r.category==='Household'?'home':r.type==='income'?'in':'bag'}
 function counted(n,singular,plural){return t(n===1?singular:plural,{n});}
@@ -123,7 +164,7 @@ function openModal(title,body,wide=false){
 function closeModal(){dialog.close();modalState=null}
 function selectOptions(arr,current){return arr.map(value=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(t(value))+'</option>').join('')}
 function beginEntry(type='expense',record=null){
-  modalState={mode:'form',farm:record?farm:'mine',id:record?.id||null,initial:record?JSON.stringify(record):null,draft:record?{...record,amount:record.amount/100}:{type,title:'',date:today(),amount:'',category:groups[type][0],done:false}};
+  modalState={mode:'form',farm:record?farm:ownBook(),id:record?.id||null,initial:record?JSON.stringify(record):null,draft:record?{...record,amount:record.amount/100}:{type,title:'',date:today(),amount:'',category:groups[type][0],done:false}};
   entryForm();
 }
 function captureDraft(){const form=$('#entry-form');if(!form)return;const draft=modalState.draft;for(const [k,v] of new FormData(form))draft[k]=v;if(form.elements.done)draft.done=form.elements.done.checked}
@@ -151,7 +192,7 @@ function entryForm(){
   openModal(m.id?'Edit entry':work?'Add work':bill?'Add payment due':'Add entry',choices+'<form id="entry-form"><div class="form-grid">'+fields+'</div><details '+(hasExtra?'open':'')+'><summary>'+t('More details')+'</summary><div class="form-grid">'+extras+'</div></details>'+(work?'<label class="done-label"><input name="done" type="checkbox" '+(d.done?'checked':'')+'>'+t('Work completed')+'</label>':'')+suffix+'<p class="error" id="form-error" role="alert"></p><div class="form-actions">'+btn('close','Cancel','secondary')+'<button class="primary" type="submit">'+t(work?'Save work':bill?'Save bill':'Save entry')+'</button></div></form>',true);
 }
 function beginDiary(kind,existing=null) {
-  const target=existing?farm:'mine';
+  const target=existing?farm:ownBook();
   const context=view==='farming'&&selectedGroup!=='~unassigned'?selectedGroup:'';
   modalState={mode:'diary-form',kind,farm:target,id:existing?.id||null,initial:existing?JSON.stringify(existing):null};
   const f=recordForm(kind,readRecords(target),existing,context,farm==='sample');
@@ -182,9 +223,58 @@ function settlement(){
   openModal(r.type==='payable'?'Record money paid':'Record money received','<p class="modal-desc">'+esc(sampleText(r.title,farm))+' · '+t('{amount} outstanding',{amount:money(remaining(r))})+'</p><form id="settle-form"><div class="form-grid">'+field('amount','Amount (₹)','number',remaining(r)/100,'required min="0.01" max="'+remaining(r)/100+'" step="0.01"')+field('date','Payment date','date',today(),'required min="'+r.date+'" max="'+today()+'"')+'</div><p class="form-note">'+t('This payment will appear in the cashbook.')+'</p><p class="error" id="form-error" role="alert"></p><div class="form-actions">'+btn('back-detail','Back','secondary')+'<button class="primary">'+t('Save payment')+'</button></div></form>');
 }
 function farmMenu(){
+  const user=cloudUser();
+  if(!user||farm!=='cloud')return;
   modalState={mode:'farms'};
-  const book=(key,name,desc)=>btn('switch','<span class="round-icon income">'+icon(key==='mine'?'home':'sprout')+'</span><span class="row-main"><strong>'+t(name)+'</strong><small>'+t(desc)+'</small></span>'+(farm===key?icon('check',18):''),'farm-option','data-value="'+key+'" aria-pressed="'+(farm===key)+'"');
-  openModal('Farm books','<div class="farm-choices">'+book('mine','My farm','Your own records')+book('sample','Sample farm','Example money, work, and bills')+'</div><h3 class="backup-heading">'+t('Your records')+'</h3><p class="modal-desc">'+t('Records are saved on this device. Download a backup to keep a copy or move My farm to another device.')+'</p><div class="backup-actions">'+btn('backup',icon('download',16)+t('Back up My farm'),'secondary')+btn('restore',icon('upload',16)+t('Import backup'),'secondary')+'</div>'+offlineStatus());
+  openModal('Account','<p class="modal-desc">'+t('Signed in as {email}',{email:esc(user.email||'')})+
+    '</p><div class="backup-actions">'+btn('cloud-sign-out','Sign out','secondary')+'</div>'+
+    '<h3 class="backup-heading">'+t('Your records')+'</h3><div class="backup-actions">'+
+    btn('open-cloud','Refresh records','secondary')+
+    btn('backup',icon('download',16)+t('Back up Cloud farm'),'secondary')+
+    btn('restore',icon('upload',16)+t('Import backup'),'secondary')+'</div>');
+}
+async function openCloudFarm(state){
+  const user=await connectCloud();
+  if(modalState!==state)return;
+  if(!user){closeModal();location.hash='login';return}
+  await loadCloudFarm(validateImport);
+  if(modalState===state)refreshAfterSave('cloud','Opened Cloud farm');
+}
+async function enterCloudDiary(route){
+  await loadCloudFarm(validateImport);
+  if(location.hash!==route)return;
+  setFarm('cloud');
+  authNotice='';
+  if(location.hash==='#overview')render();
+  else location.hash='overview';
+}
+async function submitAuth(form){
+  if(form.dataset.pending)return;
+  const route=location.hash, signingUp=form.dataset.mode==='signup';
+  const email=form.elements.email.value.trim(), password=form.elements.password.value;
+  const submit=form.querySelector('button[type="submit"]'), error=form.querySelector('#auth-error');
+  form.dataset.pending='true';submit.disabled=true;error.textContent='';
+  try{
+    await withBookLock('cloud',async()=>{
+      if(location.hash!==route)return;
+      const signedIn=signingUp?await signUpCloud(email,password):await signInCloud(email,password);
+      form.elements.password.value='';
+      if(location.hash!==route)return;
+      if(signedIn)await enterCloudDiary(route);
+      else{
+        authNotice='Check your inbox for a confirmation link, then sign in.';
+        location.hash='login';
+      }
+    });
+  }catch(err){
+    if(form.isConnected&&cloudUser()){
+      render();
+      $('#auth-error').textContent=saveError(err,'Could not open Cloud farm.');
+    }else if(form.isConnected)error.textContent=saveError(err,'Could not open Cloud farm.');
+    else toast(saveError(err,'Could not open Cloud farm.'));
+  }finally{
+    delete form.dataset.pending;submit.disabled=false;
+  }
 }
 function download(name,data,mime){
   const blob=new Blob([data],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -200,15 +290,27 @@ function withBookLock(book, callback) {
   return navigator.locks ? navigator.locks.request('fieldbook-write-'+book, callback) : callback();
 }
 function refreshAfterSave(f,msg){setFarm(f);closeModal();render();toast(msg)}
-function toggle(id){
+function afterRecordSave(state,msg){
+  if(modalState===state)refreshAfterSave(state.farm,msg);
+  else render();
+}
+function saveRecord(state,record){
+  if(state.farm==='cloud'&&!state.id){
+    state.newId??=record.id;
+    state.created??=record.created;
+    record={...record,id:state.newId,created:state.created};
+  }
+  return put(state.farm,record);
+}
+async function toggle(id){
   const r=getRecord(farm,id);if(!r||r.type!=='work')return;
-  put(farm,{...r,done:!r.done});render();toast(r.done?'Work reopened':'Work marked complete');
+  await put(farm,{...r,done:!r.done});render();toast(r.done?'Work reopened':'Work marked complete');
 }
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-action]');if(!el)return;
   const a=el.dataset.action,val=el.dataset.value,id=el.dataset.id;
   const clickedFarm=farm, clickedState=modalState;
-  const dispatch=()=>{
+  const dispatch=async()=>{
   if(farm!==clickedFarm || modalState!==clickedState)return;
   try{
     if(a==='language'){setLanguage(val);render();return}
@@ -221,15 +323,30 @@ document.addEventListener('click',e=>{
     if(a==='money-filter'){moneyFilter=val;render();return}
     if(a==='work-filter'){workFilter=val;render();return}
     if(a==='due-filter'){dueFilter=val;render();return}
-    if(a==='toggle'){toggle(id);return}
+    if(a==='toggle'){await toggle(id);return}
     if(a==='close'){closeModal();return}
     if(a==='csv'){csv();return}
-    if(a==='switch'){setFarm(val);closeModal();render();toast(val==='mine'?'Opened My farm':'Opened sample farm');return}
-    if(a==='backup'){download('fieldbook-my-farm-'+today()+'.json',JSON.stringify({format:'fieldbook-1',records:readRecords('mine')},null,2),'application/json');toast('Farm backup downloaded');return}
-    if(a==='restore'){$('#import-file').click();return}
+    if(a==='open-cloud'){await openCloudFarm(clickedState);return}
+    if(a==='continue-cloud'){await enterCloudDiary(location.hash);return}
+    if(a==='cloud-sign-out'){
+      await signOutCloud();authNotice='';closeModal();render();
+      location.hash='login';return;
+    }
+    if(a==='backup'){
+      const book=ownBook();
+      download('fieldbook-'+(book==='cloud'?'cloud-farm':'my-farm')+'-'+today()+'.json',
+        JSON.stringify({format:'fieldbook-1',records:readRecords(book)},null,2),'application/json');
+      toast('Farm backup downloaded');return
+    }
+    if(a==='restore'){
+      restoreTarget={book:ownBook(),owner:cloudUser()?.id};
+      $('#import-file').click();return
+    }
     if(a==='import-choice'&&modalState?.mode==='import'){
       const state=modalState;
-      withBookLock('mine',()=>{if(modalState===state)applyBackup(state.items,val==='backup',state.snapshot)});
+      await withBookLock(state.farm,()=>{
+        if(modalState===state)return applyBackup(state.farm,state.items,val==='backup',state.snapshot);
+      });
       return
     }
     if(a==='entry-kind'){if(val==='work'){beginDiary('work');return}captureDraft();const d=modalState.draft;d.type=val==='bill'?'payable':val;d.category=groups[d.type][0];entryForm();return}
@@ -251,18 +368,28 @@ document.addEventListener('click',e=>{
     }
     if(a==='undo'&&m.mode==='undo'){
       if(JSON.stringify(r)!==m.initial){detail(m.id);toast('The entry changed. Check the latest details.');return}
-      put(m.farm,{...r,moves:r.moves.slice(0,-1)});render();detail(r.id);toast('Last update removed');return
+      await put(m.farm,{...r,moves:r.moves.slice(0,-1)});render();if(modalState===m)detail(r.id);toast('Last update removed');return
     }
-    if(a==='mark-detail'){toggle(m.id);detail(m.id);return}
+    if(a==='mark-detail'){await toggle(m.id);if(modalState===m)detail(m.id);return}
     if(a==='settle'){settlement();return}
     if(a==='confirm-delete'){
       m.mode='delete';m.initial=JSON.stringify(r);
       openModal('Delete entry?','<p class="modal-desc">'+esc(t('Delete “{title}” from {farm}?',{title:sampleText(r.title,farm),farm:targetFarm()}))+' '+t(r.payments.length||r.moves?.length?'Its payments and updates will also be removed.':'This cannot be undone.')+'</p><div class="form-actions">'+btn('back-detail','Keep entry','secondary')+btn('delete','Delete entry','delete-btn')+'</div>');return
     }
-    if(a==='delete'&&m.mode==='delete'){if(JSON.stringify(r)!==m.initial){detail(m.id);toast('This entry changed. Review it again.');return}remove(m.farm,m.id);refreshAfterSave(m.farm,'Entry deleted')}
-  }catch{toast('Could not save the change. Check browser storage and try again.')}
+    if(a==='delete'&&m.mode==='delete'){
+      if(JSON.stringify(r)!==m.initial){detail(m.id);toast('This entry changed. Review it again.');return}
+      await remove(m.farm,m.id);
+      if(modalState===m)refreshAfterSave(m.farm,'Entry deleted');else render();
+    }
+  }catch(error){
+    if(error instanceof CloudError&&a!=='continue-cloud')render();
+    const message=saveError(error,'Could not save the change. Check browser storage and try again.');
+    if(a==='continue-cloud'&&$('#auth-error'))$('#auth-error').textContent=message;
+    else toast(message);
+  }
   };
-  if(['delete','undo','toggle','mark-detail'].includes(a))withBookLock(clickedFarm,dispatch);
+  if(['open-cloud','continue-cloud','cloud-sign-out'].includes(a))withBookLock('cloud',dispatch);
+  else if(['delete','undo','toggle','mark-detail'].includes(a))withBookLock(clickedFarm,dispatch);
   else dispatch();
 });
 document.addEventListener('invalid', e=>{
@@ -317,8 +444,10 @@ function updateEstimate(form){
   out.textContent=mode&&total>0&&paid>=0&&paid<=total?t(selling?'Still to collect':'Still to pay')+' '+money(total-paid):'';
 }
 document.addEventListener('submit',e=>{
-  e.preventDefault();const m=modalState;if(!m)return;const data=new FormData(e.target),err=$('#form-error');
-  withBookLock(m.farm,()=>{
+  e.preventDefault();
+  if(e.target.id==='cloud-auth'){void submitAuth(e.target);return}
+  const m=modalState;if(!m)return;const data=new FormData(e.target),err=$('#form-error');
+  withBookLock(m.farm,async()=>{
   if(modalState!==m)return;
   try{
     const orig=m.id?getRecord(m.farm,m.id):null;
@@ -329,19 +458,22 @@ document.addEventListener('submit',e=>{
       if(m.kind==='plot'&&readRecords(m.farm).some(x=>normalized(x.field)===normalized(r.field))){
         err.textContent=t('This crop or field already has a book. Choose it in Farming.');return
       }
-      put(m.farm,r);refreshAfterSave(m.farm,t('Saved to {farm}',{farm:t(m.farm==='mine'?'My farm':'Sample farm')}));
-      if(m.kind==='plot')location.hash='farming/'+encodeURIComponent(r.field);
+      await saveRecord(m,r);
+      const stillEditing=modalState===m;
+      afterRecordSave(m,t('Saved to {farm}',{farm:bookName(m.farm)}));
+      if(stillEditing&&m.kind==='plot')location.hash='farming/'+encodeURIComponent(r.field);
       return
     }
     if(e.target.id==='movement-form'){
       let r;
       try{r=readMovement(orig,m.kind,data)}catch(error){err.textContent=t(error.message);return}
-      put(m.farm,r);render();detail(r.id);toast('Saved. Balances updated.');return
+      await put(m.farm,r);render();if(modalState===m)detail(r.id);toast('Saved. Balances updated.');return
     }
     if(e.target.id==='settle-form'){
       const cents=Math.round(Number(data.get('amount'))*100),date=data.get('date');
       if(cents<=0||cents>remaining(orig)||date<orig.date||date>today()){err.textContent=t('Enter a valid payment amount and date.');return}
-      put(m.farm,{...orig,payments:[...orig.payments,{amount:cents,date,created:Date.now()}]});refreshAfterSave(m.farm,'Payment saved to the cashbook');return
+      await put(m.farm,{...orig,payments:[...orig.payments,{amount:cents,date,created:Date.now()}]});
+      afterRecordSave(m,'Payment saved to the cashbook');return
     }
     if(e.target.id!=='entry-form')return;
     captureDraft();const d=m.draft;const textKey=k=>String(d[k]||'').trim(),bill=['payable','receivable'].includes(d.type),work=d.type==='work';
@@ -350,44 +482,131 @@ document.addEventListener('submit',e=>{
     if(bill&&!r.person){err.textContent=t('Enter the buyer or supplier name.');return}
     if(r.payments.some(p=>p.date<r.date)){err.textContent=t('Use a bill date on or before its first payment.');return}
     if(!validateImport(r)){err.textContent=t('Check the entry details and the amount already paid.');return}
-    put(m.farm,r);refreshAfterSave(m.farm,t('Saved to {farm}',{farm:t(m.farm==='mine'?'My farm':'Sample farm')}));
-  }catch{err.textContent='Could not save this record. Check browser storage and try again.'}
+    await saveRecord(m,r);
+    afterRecordSave(m,t('Saved to {farm}',{farm:bookName(m.farm)}));
+  }catch(error){
+    if(error instanceof CloudError)render();
+    const message=saveError(error,'Could not save this record. Check browser storage and try again.');
+    if(err?.isConnected)err.textContent=message;else toast(message);
+  }
   });
 });
-function applyBackup(items, useBackup=false, approved=null) {
-  const current=new Map(readRecords('mine').map(r=>[r.id,JSON.stringify(r)]));
-  const conflicts=items.filter(r=>current.has(r.id)&&current.get(r.id)!==JSON.stringify(r));
+// PostgreSQL JSONB can return object properties in a different order than the backup.
+const backupValue=record=>JSON.stringify(record,(_key,value)=>
+  value&&typeof value==='object'&&!Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]]))
+    : value);
+async function applyBackup(book, items, useBackup=false, approved=null) {
+  const state=modalState;
+  const current=new Map(readRecords(book).map(r=>[r.id,backupValue(r)]));
+  const conflicts=items.filter(r=>current.has(r.id)&&current.get(r.id)!==backupValue(r));
   if(conflicts.length&&(!approved||conflicts.some(r=>approved.get(r.id)!==current.get(r.id)))){
-    modalState={mode:'import',items,snapshot:current};
-    openModal('Choose which copies to keep','<p class="modal-desc">'+t('{n} records differ between this phone and the backup. New records will be added. Choose which version of the matching records to keep.',{n:conflicts.length})+'</p><div class="backup-actions">'+
-      btn('import-choice','Keep phone copies','secondary','data-value="phone"')+
+    modalState={mode:'import',farm:book,items,snapshot:current};
+    const message=book==='cloud'
+      ? '{n} records differ between Cloud farm and the backup. New records will be added. Choose which version of the matching records to keep.'
+      : '{n} records differ between this phone and the backup. New records will be added. Choose which version of the matching records to keep.';
+    openModal('Choose which copies to keep','<p class="modal-desc">'+t(message,{n:conflicts.length})+'</p><div class="backup-actions">'+
+      btn('import-choice',book==='cloud'?'Keep cloud copies':'Keep phone copies','secondary','data-value="current"')+
       btn('import-choice','Use backup copies','primary','data-value="backup"')+'</div>');
     return;
   }
+  const owner=cloudUser()?.id;
   let changed=0;
   for(const r of items){
-    if(!current.has(r.id)||(useBackup&&current.get(r.id)!==JSON.stringify(r))){
-      put('mine',r);changed++;
+    if(book==='cloud'&&cloudUser()?.id!==owner)throw new CloudError('The Cloud farm account changed. Reopen the farm.');
+    if(!current.has(r.id)||(useBackup&&current.get(r.id)!==backupValue(r))){
+      try{await put(book,r)}catch(error){
+        if(book==='cloud'&&changed)throw new CloudError('Import stopped. Previously saved records are kept. Retry the backup to continue.');
+        throw error;
+      }
+      changed++;
     }
   }
-  refreshAfterSave('mine',changed?t('{n} records restored.',{n:changed}):'Your records are up to date.');
+  const message=changed?t('{n} records restored.',{n:changed}):'Your records are up to date.';
+  if(modalState===state)refreshAfterSave(book,message);
+  else{render();toast(message)}
 }
 $('#import-file').addEventListener('change',async e=>{
   const file=e.target.files[0];if(!file)return;e.target.value='';
+  const target=restoreTarget;restoreTarget=null;
+  if(!target)return;
   try{
     if(file.size>10000000)throw Error('This file is too large.');
     const data=JSON.parse(await file.text());
     if(data.format!=='fieldbook-1'||!Array.isArray(data.records)||!data.records.every(validateImport)||
        new Set(data.records.map(r=>r.id)).size!==data.records.length)throw Error('Choose a valid Fieldbook backup.');
-    await withBookLock('mine',()=>applyBackup(data.records));
-  }catch(err){toast(err instanceof SyntaxError?'Choose a valid Fieldbook backup.':err.message)}
+    await withBookLock(target.book,()=>{
+      if(target.book==='cloud'&&(target.owner!==cloudUser()?.id||farm!=='cloud')){
+        throw new CloudError('The Cloud farm account changed. Reopen the farm.');
+      }
+      return applyBackup(target.book,data.records);
+    });
+  }catch(err){
+    if(err instanceof CloudError)render();
+    toast(err instanceof SyntaxError?'Choose a valid Fieldbook backup.':err.message);
+  }
 });
 $('#farm-menu').addEventListener('click',farmMenu);
 dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal()});
 dialog.addEventListener('close',()=>{if(!dialog.open)modalState=null});
-window.addEventListener('hashchange',()=>{search='';personSearch='';if(dialog.open)closeModal();render();window.scrollTo(0,0)});
-window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith('fieldbook.')){if(e.key==='fieldbook.active'&&dialog.open)closeModal();render()}});
+window.addEventListener('hashchange',()=>{
+  search='';personSearch='';
+  if(location.hash!=='#login')authNotice='';
+  if(dialog.open)closeModal();
+  render();window.scrollTo(0,0);
+  restoreAuthPage();
+});
+window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith('fieldbook.')){if(farm!=='cloud'&&e.key==='fieldbook.active'&&dialog.open)closeModal();render()}});
+watchCloudAccount(()=>{
+  if(farm==='cloud'){
+    setFarm('mine');closeModal();
+    location.hash='login';render();
+  }
+});
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon,el.dataset.icon==='brand'?32:el.dataset.icon==='chevron'?15:19));
-try{seed();seedDiary();render()}catch{$('#main').innerHTML='<div class="empty"><h1>'+t('Browser storage is unavailable')+'</h1><p>'+t('Allow storage for this page, then reload to open your farm book.')+'</p></div>'}
+render();
+
+function restoreAuthPage(){
+  if(!cloudConfigured||confirmingEmail||restoringAccount||!['#login','#signup'].includes(location.hash)||cloudUser())return;
+  connectCloud().then(user=>{
+    if(user&&['#login','#signup'].includes(location.hash)&&!$('#cloud-auth')?.dataset.pending)render();
+  }).catch(()=>{});
+}
+
+if(confirmingEmail){
+  const callback=new URLSearchParams(location.hash.slice(1));
+  const rejected=callback.has('error')||new URLSearchParams(location.search).has('error');
+  let opened=false;
+  connectCloud().then(async user=>{
+    if(!user||rejected){
+      authNotice='Could not confirm your email. Open the confirmation link again.';
+      return;
+    }
+    await loadCloudFarm(validateImport);
+    setFarm('cloud');opened=true;
+  }).catch(error=>{
+    authNotice=cloudUser()&&error instanceof CloudError?error.message:'Could not confirm your email. Open the confirmation link again.';
+  }).finally(()=>{
+    confirmingEmail=false;
+    history.replaceState(null,'',location.pathname+(opened?'#overview':'#login'));
+    render();
+  });
+}else if(restoringAccount){
+  const route=location.hash;
+  const wantsDiary=!['#login','#signup'].includes(route);
+  (wantsDiary?connectCloud().then(async user=>{
+    if(!user||location.hash!==route)return;
+    await loadCloudFarm(validateImport);
+    if(location.hash===route)setFarm('cloud');
+  }):Promise.resolve()).catch(error=>{
+    authNotice=error instanceof CloudError?error.message:'Could not open Cloud farm.';
+    if(cloudUser())location.hash='login';
+  }).finally(()=>{
+    restoringAccount=false;
+    if(wantsDiary&&!cloudUser()&&location.hash===route)location.hash='login';
+    render();
+    restoreAuthPage();
+  });
+}
 
 startMobile();

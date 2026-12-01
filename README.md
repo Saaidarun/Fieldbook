@@ -22,7 +22,17 @@ Serve the folder containing index.html as a static website over HTTPS. The app m
 
 ## Farm records
 
-The current app stores each farmer's entries in the browser on their device. Supabase integration is pending. To move farm records to a new web address, open the old app and choose **My farm → Back up My farm**. At the new address choose **My farm → Import backup** and select that file.
+Fieldbook opens the signed-in account's records. Use the account menu to refresh records, download a backup, import an existing backup, or sign out.
+
+## Connect Supabase
+
+1. In your Supabase project, apply [the Fieldbook migration](supabase/migrations/20261201000000_fieldbook_records.sql) once using the SQL Editor or Supabase CLI. It creates the records table and limits each user to their own rows.
+2. Set the project URL and publishable key in [supabase-config.js](supabase-config.js). The browser uses these public settings. Keep secret keys and database credentials out of the app.
+3. In **Authentication → Sign In / Providers**, enable email sign-ups and **Confirm email**. In **Authentication → URL Configuration**, set the Site URL to the deployed app and add the confirmation URL with `?auth=confirm` after the app's directory path. For local testing at the address used here, add `http://127.0.0.1:8000/?auth=confirm`.
+4. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) to send verification emails to users outside your Supabase team. Open Fieldbook and select **Create account**, follow the link in the confirmation email, then open **Cloud farm**.
+5. To copy an existing Fieldbook backup into your account, choose **Account → Import backup**. Use the same Supabase account on another device to access those records.
+
+An internet connection is required to open the account and save records.
 
 ## Source files
 

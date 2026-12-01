@@ -256,3 +256,23 @@ html:lang(ta) .period select { min-width:145px; }
   html:lang(ta) .detail-actions { flex-wrap:wrap; }
   html:lang(ta) .form-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 }
+.auth-entry { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:14px 0; }
+.auth-card {
+  width:min(100%, 460px);
+  margin:clamp(12px, 6vw, 70px) auto;
+  padding:clamp(20px, 5vw, 36px);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:#fffefa;
+}
+.auth-card h1 { font-size:clamp(2rem, 6vw, 3rem); }
+.auth-card > p { margin-top:12px; color:var(--muted); overflow-wrap:anywhere; }
+.auth-card > .error { color:#a43722; }
+.auth-fields { display:grid; gap:14px; margin:20px 0 14px; }
+.auth-card form .primary { width:100%; }
+.auth-card .primary:disabled { opacity:.65; cursor:wait; }
+.auth-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.auth-card > .text-link { display:inline-flex; margin-top:10px; }
+.top-inner nav[hidden], .top-inner .farm-menu[hidden], #account-email[hidden] { display:none; }
+.farm-identity { display:grid; min-width:0; text-align:start; }
+#account-email { max-width:min(21vw, 190px); overflow:hidden; text-overflow:ellipsis; color:#e0e7d9; font-size:.72rem; }

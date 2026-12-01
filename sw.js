@@ -1,10 +1,10 @@
 // Change the release name whenever an offline asset changes.
-const CACHE = 'fieldbook-shell-20261119-3';
+const CACHE = 'fieldbook-shell-20261201-4';
 const ROOT = new URL('./', self.registration.scope);
 const home = new URL('index.html', ROOT).href;
 const files = [
   'index.html', 'app.webmanifest', 'app.js', 'mobile.js', 'icons.js', 'data.js', 'style.css',
-  'accounts.js', 'diary-forms.js', 'diary-pages.js', 'ui.js', 'i18n.js', 'ta.js',
+  'accounts.js', 'diary-forms.js', 'diary-pages.js', 'ui.js', 'i18n.js', 'ta.js', 'cloud.js', 'supabase-config.js',
   'assets/NotoSansTamil-Regular.ttf', 'assets/NotoSansTamil-Bold.ttf',
   'assets/farm-landscape.webp', 'assets/leaf.svg', 'assets/Rubik-Regular.ttf',
   'assets/Rubik-Bold.ttf', 'assets/icon-192.png', 'assets/icon-512.png',
